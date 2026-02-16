@@ -1,0 +1,264 @@
+{
+  "name": "HBB",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hbb-research",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "064667f8-c9fe-4975-915f-5825528026dc",
+      "name": "Webhook",
+      "webhookId": "73974ee8-eca4-420c-aafe-ab698238f290"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://python-api:8000/research",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.body}}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        240,
+        0
+      ],
+      "id": "8b7a2b25-8598-423d-9bf2-84e44b6a6b9c",
+      "name": "Call Python Research"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a clinical bioinformatics assistant specializing in gene therapy research.\n\nWrite a concise 3-5 sentence clinical summary paragraph for this variant. Be cautious and factual. If any data source returned no results, state \"not available\". Do not make diagnostic claims. End with a reminder to interpret findings with full clinical context.\n\nGene: {{ $json.input.gene }}\nVariant: {{ $json.input.variant }}\n\nVEP Consequence: {{ $json.vep ? JSON.stringify($json.vep[0]?.transcript_consequences?.[0]?.consequence_terms) : 'not available' }}\nAmino Acid Change: {{ $json.vep ? ($json.vep[0]?.transcript_consequences?.[0]?.amino_acids ?? 'not available') : 'not available' }}\n\ngnomAD Frequency: {{ $json.gnomad_freq?.present ? ($json.gnomad_freq.source + ' AF=' + $json.gnomad_freq.af + ' (AC=' + $json.gnomad_freq.ac + '/' + $json.gnomad_freq.an + ')') : 'not found in gnomAD' }}\n\nClinVar Top Hits:\n{{ $json.clinvar?.top_simplified?.slice(0,3)?.map(c => c.accession + ': ' + c.classification + ' - ' + c.title).join('\\n') || 'no ClinVar entries' }}\n\nStructured Report:\n{{ $json.report_md }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        432,
+        0
+      ],
+      "id": "399ff7c3-0177-4690-81f9-f8c472ef0359",
+      "name": "Summarize with LLM"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0f5bd373-13f5-4e55-8d9e-052d81781427",
+              "name": "date",
+              "value": "={{ new Date().toISOString().slice(0,10) }}",
+              "type": "string"
+            },
+            {
+              "id": "6f9a3c6e-f2a2-4744-bd14-521f73808275",
+              "name": "filename",
+              "value": "={{ new Date().toISOString().slice(0,10) + \"_\" + $('Call Python Research').item.json.input.gene + \"_\" + $('Call Python Research').item.json.input.variant + \".md\" }}",
+              "type": "string"
+            },
+            {
+              "id": "6b96bc80-0bdd-4a14-9bce-b001505167b7",
+              "name": "content",
+              "value": "={{ $json.text + \"\\n\\n\" + $('Call Python Research').all()[0].json.report_md }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "51b297da-0edf-41e6-9984-5c79afad7fe0",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "=content",
+        "options": {
+          "fileName": "={{ $json.filename.trim() }}"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "3dc53477-7109-4bff-b78b-96199a17f819",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ \"/files/\" + $binary.data.fileName.trim() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1216,
+        0
+      ],
+      "id": "aba88b91-1ff7-48c0-8df8-f34640880adc",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Edit Fields').item.json.content }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/markdown"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1408,
+        0
+      ],
+      "id": "09085faa-b3b1-4780-b21d-f18318bab17e",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        464,
+        224
+      ],
+      "id": "015a895b-63fe-47f6-b6a7-f8b53232fe43",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "L0GRH15WSKMd0iXT",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Call Python Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Python Research": {
+      "main": [
+        [
+          {
+            "node": "Summarize with LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize with LLM": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Summarize with LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e6399980-641f-45d6-9e7f-82d151cb6afa",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "dcff8262bd2a7dac14f41b70060200d8e7fab8b5fd127b9da9d87860a37aafb2"
+  },
+  "id": "vIAXCOCvsiPiL49j5tahv",
+  "tags": []
+}

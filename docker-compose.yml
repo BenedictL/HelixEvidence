@@ -1,0 +1,24 @@
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - NODE_ENV=production
+      - N8N_RESTRICT_FILE_ACCESS_TO=/files
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+      - ./reports:/files
+      - ./HBB.json:/data/HBB.json
+    depends_on:
+      - python-api
+
+  python-api:
+    build: ./python-api
+    ports:
+      - "8000:8000"
